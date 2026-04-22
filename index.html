@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🐭 Foge do Gato 🐱</title>
+    <style>
+        body { background: #050505; color: #fff; display: flex; flex-direction: column; align-items: center; font-family: sans-serif; margin: 0; touch-action: manipulation; user-select: none; overflow-x: hidden; }
+        .ui { background: #1a1a1a; padding: 10px; width: 100%; text-align: center; border-bottom: 4px solid #333; box-shadow: 0 4px 15px rgba(0,0,0,0.5); z-index: 10; }
+        .stats { display: flex; justify-content: center; gap: 20px; font-size: 18px; font-weight: bold; }
+        #status { margin-top: 8px; font-size: 18px; color: #ffcc00; height: 25px; text-shadow: 0 0 10px #ffcc00; }
+        
+        canvas { border: 5px solid #fff; background: #000; margin-top: 15px; max-width: 95vw; border-radius: 8px; transition: border-color 0.5s; }
+        
+        /* CORREÇÃO DO DIRECIONAL */
+        .controls-container { 
+            margin-top: 20px; 
+            display: grid; 
+            grid-template-columns: repeat(3, 75px); 
+            grid-template-rows: repeat(2, 75px); 
+            gap: 10px; 
+            justify-content: center;
+        }
+        .btn-dir { width: 75px; height: 75px; background: #252525; border: 2px solid #444; color: white; font-size: 30px; border-radius: 15px; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 0 #111; }
+        .btn-dir:active { background: #444; transform: translateY(4px); box-shadow: none; }
+        
+        .up { grid-column: 2; grid-row: 1; }
+        .left { grid-column: 1; grid-row: 2; }
+        .down { grid-column: 2; grid-row: 2; }
+        .right { grid-column: 3; grid-row: 2; }
+        
+        .menu-btns { margin-top: 30px; display: flex; gap: 15px; margin-bottom: 30px; }
+        .btn-menu { padding: 12px 20px; font-weight: bold; border-radius: 30px; border: none; cursor: pointer; text-transform: uppercase; }
+        .btn-pause { background: #444; color: white; }
+        .btn-reset { background: #822; color: white; }
+    </style>
+</head>
+<body>
+
+    <div class="ui">
+        <div class="stats">
+            <span>❤️ <span id="lives">3</span></span>
+            <span>🧀 <span id="qCount">0</span></span>
+            <span>⭐ Nível: <span id="lvl">1</span></span>
+            <span>🏆 <span id="score">0</span></span>
+        </div>
+        <div id="status">🐭 MODO RATO</div>
+    </div>
+
+    <canvas id="gameCanvas" width="400" height="400"></canvas>
+
+    <div class="controls-container">
+        <button class="btn-dir up" onclick="handleMove('ArrowUp')">↑</button>
+        <button class="btn-dir left" onclick="handleMove('ArrowLeft')">←</button>
+        <button class="btn-dir down" onclick="handleMove('ArrowDown')">↓</button>
+        <button class="btn-dir right" onclick="handleMove('ArrowRight')">→</button>
+    </div>
+
+    <div class="menu-btns">
+        <button class="btn-menu btn-pause" onclick="togglePause()">Pausar</button>
+        <button class="btn-menu btn-reset" onclick="resetGame()">Reiniciar</button>
+    </div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const TILE_SIZE = 40;
+const GRID_SIZE = 10;
+
+let level = 1, score = 0, lives = 3, paused = false;
+let powerUpActive = false, powerUpTimer = 0;
+let magnetSpawnTimer = 0, heartSpawnTimer = 0, pillSpawnTimer = 0;
+let shakeTimer = 0, flashOpacity = 0;
+let particles = [];
+
+let player = { x: 1, y: 1, char: '🐭' };
+let cats = [], cheeses = [], pill = null, magnetItem = null, heartItem = null, maze = [];
+
+const levelThemes = [
+    { bg: '#000', wall: '#3498db' }, { bg: '#100', wall: '#e74c3c' },
+    { bg: '#010', wall: '#2ecc71' }, { bg: '#101', wall: '#9b59b6' },
+    { bg: '#110', wall: '#f1c40f' }, { bg: '#011', wall: '#1abc9c' },
+    { bg: '#234', wall: '#ecf0f1' }, { bg: '#310', wall: '#ff8a65' },
+    { bg: '#111', wall: '#757575' }, { bg: '#002', wall: '#ff00ff' }
+];
+
+function createParticles(x, y, color) {
+    for(let i=0; i<8; i++) {
+        particles.push({
+            x: x * TILE_SIZE + 20, y: y * TILE_SIZE + 20,
+            vx: (Math.random()-0.5)*10, vy: (Math.random()-0.5)*10,
+            life: 1.0, color: color
+        });
+    }
+}
+
+function generateValidMaze() {
+    maze = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(1));
+    for (let y = 1; y < GRID_SIZE - 1; y++) {
+        for (let x = 1; x < GRID_SIZE - 1; x++) {
+            if (y % 2 !== 0 || x % 2 !== 0) maze[y][x] = 0;
+        }
+    }
+    maze[1][1] = 0; maze[8][8] = 0;
+}
+
+function initLevel() {
+    generateValidMaze();
+    const theme = levelThemes[(level-1) % levelThemes.length];
+    canvas.style.borderColor = theme.wall;
+    cheeses = [];
+    for(let y=1; y<GRID_SIZE-1; y++) {
+        for(let x=1; x<GRID_SIZE-1; x++) {
+            if(maze[y][x] === 0 && !(x===1 && y===1)) cheeses.push({ x, y });
+        }
+    }
+    spawnPill();
+    cats = [];
+    for(let i=0; i<Math.min(level, 6); i++) cats.push({ x: 8, y: 8, homeX: 8, homeY: 8, state: 'normal', waitTime: 0 });
+    player.x = 1; player.y = 1; player.char = '🐭';
+    powerUpActive = false; magnetItem = null; heartItem = null;
+    magnetSpawnTimer = 0; heartSpawnTimer = 0; pillSpawnTimer = 0;
+    updateUI();
+}
+
+function spawnPill() {
+    let empty = [];
+    for(let y=1; y<GRID_SIZE-1; y++) for(let x=1; x<GRID_SIZE-1; x++) if(maze[y][x] === 0) empty.push({x,y});
+    if(empty.length > 0) pill = empty[Math.floor(Math.random()*empty.length)];
+}
+
+function updateUI() {
+    document.getElementById('lives').innerText = lives;
+    document.getElementById('lvl').innerText = level;
+    document.getElementById('score').innerText = score;
+    document.getElementById('qCount').innerText = cheeses.length;
+}
+
+function draw() {
+    ctx.save();
+    if(shakeTimer > 0) {
+        ctx.translate((Math.random()-0.5)*7, (Math.random()-0.5)*7);
+        shakeTimer--;
+    }
+    const theme = levelThemes[(level-1) % levelThemes.length];
+    ctx.fillStyle = theme.bg;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    for(let y=0; y<GRID_SIZE; y++) {
+        for(let x=0; x<GRID_SIZE; x++) {
+            if(maze[y][x] === 1) {
+                ctx.fillStyle = theme.wall;
+                ctx.shadowBlur = 15; ctx.shadowColor = theme.wall;
+                ctx.fillRect(x*TILE_SIZE+4, y*TILE_SIZE+4, TILE_SIZE-8, TILE_SIZE-8);
+                ctx.shadowBlur = 0;
+            }
+        }
+    }
+
+    ctx.font = "28px Arial";
+    cheeses.forEach(c => ctx.fillText('🧀', c.x * TILE_SIZE + 6, c.y * TILE_SIZE + 32));
+    if(pill) ctx.fillText('💊', pill.x * TILE_SIZE + 6, pill.y * TILE_SIZE + 32);
+    if(magnetItem) ctx.fillText('🧲', magnetItem.x * TILE_SIZE + 6, magnetItem.y * TILE_SIZE + 32);
+    if(heartItem) ctx.fillText('❤️', heartItem.x * TILE_SIZE + 6, heartItem.y * TILE_SIZE + 32);
+    
+    cats.forEach(g => {
+        let emoji = powerUpActive ? '😱' : (g.state === 'hiding' ? '☁️' : '🐱');
+        ctx.fillText(emoji, g.x * TILE_SIZE + 6, g.y * TILE_SIZE + 32);
+    });
+    ctx.fillText(player.char, player.x * TILE_SIZE + 6, player.y * TILE_SIZE + 32);
+
+    particles.forEach((p, index) => {
+        ctx.globalAlpha = p.life;
+        ctx.fillStyle = p.color;
+        ctx.fillRect(p.x, p.y, 4, 4);
+        p.x += p.vx; p.y += p.vy; p.life -= 0.05;
+        if(p.life <= 0) particles.splice(index, 1);
+    });
+    ctx.globalAlpha = 1.0;
+
+    if(flashOpacity > 0) {
+        ctx.fillStyle = `rgba(255,255,255,${flashOpacity})`;
+        ctx.fillRect(0,0,400,400);
+        flashOpacity -= 0.1;
+    }
+    ctx.restore();
+}
+
+function handleMove(key) {
+    if(paused) return;
+    let nx = player.x, ny = player.y;
+    if(key === 'ArrowUp') ny--; if(key === 'ArrowDown') ny++;
+    if(key === 'ArrowLeft') nx--; if(key === 'ArrowRight') nx++;
+    if(maze[ny] && maze[ny][nx] === 0) { player.x = nx; player.y = ny; checkCollisions(); }
+}
+
+function checkCollisions() {
+    cheeses = cheeses.filter(c => {
+        if(c.x === player.x && c.y === player.y) {
+            score += 10; createParticles(c.x, c.y, '#f1c40f'); return false;
+        }
+        return true;
+    });
+
+    if(pill && player.x === pill.x && player.y === pill.y) {
+        powerUpActive = true; powerUpTimer = 6000;
+        player.char = '🐶'; pill = null; flashOpacity = 0.6;
+        pillSpawnTimer = 0;
+        document.getElementById('status').innerText = "🐶 MODO CACHORRO!";
+    }
+
+    if(magnetItem && player.x === magnetItem.x && player.y === magnetItem.y) {
+        magnetItem = null; createParticles(player.x, player.y, '#3498db');
+        cheeses = cheeses.filter(c => {
+            if(Math.sqrt(Math.pow(player.x-c.x,2)+Math.pow(player.y-c.y,2)) <= 3) {
+                score += 10; createParticles(c.x, c.y, '#f1c40f'); return false;
+            }
+            return true;
+        });
+    }
+
+    if(heartItem && player.x === heartItem.x && player.y === heartItem.y) {
+        heartItem = null; if(lives < 3) lives++; createParticles(player.x, player.y, '#e74c3c');
+        updateUI();
+    }
+
+    if(cheeses.length === 0) { level++; initLevel(); }
+    updateUI();
+}
+
+function update() {
+    if(paused) return;
+    
+    if(!pill && !powerUpActive) {
+        pillSpawnTimer += 200;
+        if(pillSpawnTimer >= 25000) { spawnPill(); pillSpawnTimer = 0; }
+    }
+    
+    magnetSpawnTimer += 200;
+    if(magnetSpawnTimer >= 15000 && !magnetItem) {
+        let possible = cheeses[Math.floor(Math.random()*cheeses.length)];
+        if(possible) magnetItem = { x: possible.x, y: possible.y };
+        magnetSpawnTimer = 0;
+    }
+
+    heartSpawnTimer += 200;
+    if(heartSpawnTimer >= 20000 && !heartItem) {
+        let rx = Math.floor(Math.random()*8)+1, ry = Math.floor(Math.random()*8)+1;
+        if(maze[ry][rx] === 0) heartItem = { x: rx, y: ry };
+        heartSpawnTimer = 0;
+    }
+
+    if(powerUpActive) {
+        powerUpTimer -= 200;
+        if(powerUpTimer <= 0) { powerUpActive = false; player.char = '🐭'; document.getElementById('status').innerText = "🐭 MODO RATO"; }
+    }
+
+    cats.forEach(g => {
+        let dist = Math.sqrt(Math.pow(player.x - g.x, 2) + Math.pow(player.y - g.y, 2));
+        let tx = g.x, ty = g.y;
+
+        if (powerUpActive) {
+            tx = g.homeX; ty = g.homeY;
+            if(g.x === g.homeX && g.y === g.homeY) { g.state = 'hiding'; g.waitTime = 3000; }
+        } else if (g.state === 'hiding' && g.waitTime > 0) {
+            g.waitTime -= 200;
+        } else {
+            g.state = 'normal';
+            if (dist < 4) { tx = player.x; ty = player.y; }
+            else { tx = g.x + (Math.random()>0.5?1:-1); ty = g.y + (Math.random()>0.5?1:-1); }
+        }
+
+        if(Math.random() > 0.3) {
+            let nX = g.x + (tx > g.x ? 1 : tx < g.x ? -1 : 0);
+            let nY = g.y + (ty > g.y ? 1 : ty < g.y ? -1 : 0);
+            if(maze[g.y] && maze[g.y][nX] === 0) g.x = nX;
+            else if(maze[nY] && maze[nY][g.x] === 0) g.y = nY;
+        }
+
+        if(g.x === player.x && g.y === player.y && g.state !== 'hiding') {
+            if(powerUpActive) { g.x = g.homeX; g.y = g.homeY; score += 100; createParticles(g.x, g.y, '#fff'); }
+            else {
+                lives--; shakeTimer = 15; flashOpacity = 0.4;
+                updateUI();
+                if(lives <= 0) { alert("GAME OVER!"); resetGame(); }
+                else { player.x = 1; player.y = 1; }
+            }
+        }
+    });
+    draw();
+}
+
+window.addEventListener('keydown', e => handleMove(e.key));
+function togglePause() { paused = !paused; }
+function resetGame() { level = 1; score = 0; lives = 3; initLevel(); }
+initLevel();
+setInterval(update, 100);
+</script>
+</body>
+</html>
+
