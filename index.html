@@ -9,30 +9,43 @@
         .ui { background: #1a1a1a; padding: 10px; width: 100%; text-align: center; border-bottom: 4px solid #333; box-shadow: 0 4px 15px rgba(0,0,0,0.5); z-index: 10; }
         .stats { display: flex; justify-content: center; gap: 20px; font-size: 18px; font-weight: bold; }
         #status { margin-top: 8px; font-size: 18px; color: #ffcc00; height: 25px; text-shadow: 0 0 10px #ffcc00; }
-        
-        canvas { border: 5px solid #fff; background: #000; margin-top: 15px; max-width: 95vw; border-radius: 8px; transition: border-color 0.5s; }
-        
-        /* CORREÇÃO DO DIRECIONAL */
-        .controls-container { 
-            margin-top: 20px; 
-            display: grid; 
-            grid-template-columns: repeat(3, 75px); 
-            grid-template-rows: repeat(2, 75px); 
-            gap: 10px; 
+       
+        #game-wrapper {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin-top: 15px;
+        }
+
+        .menu-btns {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 10px;
+            width: 100%;
             justify-content: center;
+        }
+        .btn-menu { padding: 10px 20px; font-weight: bold; border-radius: 20px; border: none; cursor: pointer; text-transform: uppercase; font-size: 14px;}
+        .btn-pause { background: #444; color: white; }
+        .btn-reset { background: #822; color: white; }
+
+        canvas { border: 5px solid #fff; background: #000; max-width: 95vw; border-radius: 8px; transition: border-color 0.5s; display: block; }
+       
+        .controls-container {
+            margin-top: 20px;
+            display: grid;
+            grid-template-columns: repeat(3, 75px);
+            grid-template-rows: repeat(2, 75px);
+            gap: 10px;
+            justify-content: center;
+            padding-bottom: 20px;
         }
         .btn-dir { width: 75px; height: 75px; background: #252525; border: 2px solid #444; color: white; font-size: 30px; border-radius: 15px; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 0 #111; }
         .btn-dir:active { background: #444; transform: translateY(4px); box-shadow: none; }
-        
+       
         .up { grid-column: 2; grid-row: 1; }
         .left { grid-column: 1; grid-row: 2; }
         .down { grid-column: 2; grid-row: 2; }
         .right { grid-column: 3; grid-row: 2; }
-        
-        .menu-btns { margin-top: 30px; display: flex; gap: 15px; margin-bottom: 30px; }
-        .btn-menu { padding: 12px 20px; font-weight: bold; border-radius: 30px; border: none; cursor: pointer; text-transform: uppercase; }
-        .btn-pause { background: #444; color: white; }
-        .btn-reset { background: #822; color: white; }
     </style>
 </head>
 <body>
@@ -47,18 +60,20 @@
         <div id="status">🐭 MODO RATO</div>
     </div>
 
-    <canvas id="gameCanvas" width="400" height="400"></canvas>
+    <div id="game-wrapper">
+        <div class="menu-btns">
+            <button class="btn-menu btn-pause" onclick="togglePause()">Pausar</button>
+            <button class="btn-menu btn-reset" onclick="resetGame()">Reiniciar</button>
+        </div>
+       
+        <canvas id="gameCanvas" width="400" height="400"></canvas>
+    </div>
 
     <div class="controls-container">
         <button class="btn-dir up" onclick="handleMove('ArrowUp')">↑</button>
         <button class="btn-dir left" onclick="handleMove('ArrowLeft')">←</button>
         <button class="btn-dir down" onclick="handleMove('ArrowDown')">↓</button>
         <button class="btn-dir right" onclick="handleMove('ArrowRight')">→</button>
-    </div>
-
-    <div class="menu-btns">
-        <button class="btn-menu btn-pause" onclick="togglePause()">Pausar</button>
-        <button class="btn-menu btn-reset" onclick="resetGame()">Reiniciar</button>
     </div>
 
 <script>
@@ -75,6 +90,77 @@ let particles = [];
 
 let player = { x: 1, y: 1, char: '🐭' };
 let cats = [], cheeses = [], pill = null, magnetItem = null, heartItem = null, maze = [];
+
+// Gerenciador de Áudio Web Audio API
+let audioCtx = null;
+function initAudio() {
+    if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+}
+
+function playSound(type) {
+    try {
+        initAudio();
+        if (!audioCtx) return;
+        let osc = audioCtx.createOscillator();
+        let gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        let now = audioCtx.currentTime;
+
+        if (type === 'cheese') {
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(400, now);
+            osc.frequency.exponentialRampToValueAtTime(800, now + 0.1);
+            gain.gain.setValueAtTime(0.2, now);
+            gain.gain.linearRampToValueAtTime(0.01, now + 0.1);
+            osc.start(now);
+            osc.stop(now + 0.1);
+        } else if (type === 'pill') {
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(150, now);
+            osc.frequency.linearRampToValueAtTime(600, now + 0.3);
+            gain.gain.setValueAtTime(0.2, now);
+            gain.gain.linearRampToValueAtTime(0.01, now + 0.3);
+            osc.start(now);
+            osc.stop(now + 0.3);
+        } else if (type === 'teleport') {
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(600, now);
+            osc.frequency.exponentialRampToValueAtTime(200, now + 0.15);
+            gain.gain.setValueAtTime(0.15, now);
+            gain.gain.linearRampToValueAtTime(0.01, now + 0.15);
+            osc.start(now);
+            osc.stop(now + 0.15);
+        } else if (type === 'hit') {
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(120, now);
+            osc.frequency.linearRampToValueAtTime(40, now + 0.3);
+            gain.gain.setValueAtTime(0.3, now);
+            gain.gain.linearRampToValueAtTime(0.01, now + 0.3);
+            osc.start(now);
+            osc.stop(now + 0.3);
+        } else if (type === 'powerup_eat') {
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(300, now);
+            osc.frequency.linearRampToValueAtTime(900, now + 0.2);
+            gain.gain.setValueAtTime(0.3, now);
+            gain.gain.linearRampToValueAtTime(0.01, now + 0.2);
+            osc.start(now);
+            osc.stop(now + 0.2);
+        } else if (type === 'lifeup') {
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(500, now);
+            osc.frequency.setValueAtTime(660, now + 0.1);
+            osc.frequency.setValueAtTime(880, now + 0.2);
+            gain.gain.setValueAtTime(0.3, now);
+            gain.gain.linearRampToValueAtTime(0.01, now + 0.3);
+            osc.start(now);
+            osc.stop(now + 0.3);
+        }
+    } catch(e) {}
+}
 
 const levelThemes = [
     { bg: '#000', wall: '#3498db' }, { bg: '#100', wall: '#e74c3c' },
@@ -102,6 +188,12 @@ function generateValidMaze() {
         }
     }
     maze[1][1] = 0; maze[8][8] = 0;
+
+    // Abertura dos túneis nas 4 bordas
+    maze[0][4] = 0; maze[0][5] = 0; // Topo
+    maze[9][4] = 0; maze[9][5] = 0; // Baixo
+    maze[4][0] = 0; maze[5][0] = 0; // Esquerda
+    maze[4][9] = 0; maze[5][9] = 0; // Direita
 }
 
 function initLevel() {
@@ -109,8 +201,8 @@ function initLevel() {
     const theme = levelThemes[(level-1) % levelThemes.length];
     canvas.style.borderColor = theme.wall;
     cheeses = [];
-    for(let y=1; y<GRID_SIZE-1; y++) {
-        for(let x=1; x<GRID_SIZE-1; x++) {
+    for(let y=0; y<GRID_SIZE; y++) {
+        for(let x=0; x<GRID_SIZE; x++) {
             if(maze[y][x] === 0 && !(x===1 && y===1)) cheeses.push({ x, y });
         }
     }
@@ -125,7 +217,7 @@ function initLevel() {
 
 function spawnPill() {
     let empty = [];
-    for(let y=1; y<GRID_SIZE-1; y++) for(let x=1; x<GRID_SIZE-1; x++) if(maze[y][x] === 0) empty.push({x,y});
+    for(let y=0; y<GRID_SIZE; y++) for(let x=0; x<GRID_SIZE; x++) if(maze[y][x] === 0) empty.push({x,y});
     if(empty.length > 0) pill = empty[Math.floor(Math.random()*empty.length)];
 }
 
@@ -162,7 +254,7 @@ function draw() {
     if(pill) ctx.fillText('💊', pill.x * TILE_SIZE + 6, pill.y * TILE_SIZE + 32);
     if(magnetItem) ctx.fillText('🧲', magnetItem.x * TILE_SIZE + 6, magnetItem.y * TILE_SIZE + 32);
     if(heartItem) ctx.fillText('❤️', heartItem.x * TILE_SIZE + 6, heartItem.y * TILE_SIZE + 32);
-    
+  
     cats.forEach(g => {
         let emoji = powerUpActive ? '😱' : (g.state === 'hiding' ? '☁️' : '🐱');
         ctx.fillText(emoji, g.x * TILE_SIZE + 6, g.y * TILE_SIZE + 32);
@@ -191,13 +283,27 @@ function handleMove(key) {
     let nx = player.x, ny = player.y;
     if(key === 'ArrowUp') ny--; if(key === 'ArrowDown') ny++;
     if(key === 'ArrowLeft') nx--; if(key === 'ArrowRight') nx++;
-    if(maze[ny] && maze[ny][nx] === 0) { player.x = nx; player.y = ny; checkCollisions(); }
+   
+    // Sistema de Túneis Teleporte nas Bordas
+    if (nx < 0) { nx = GRID_SIZE - 1; playSound('teleport'); }
+    else if (nx >= GRID_SIZE) { nx = 0; playSound('teleport'); }
+    if (ny < 0) { ny = GRID_SIZE - 1; playSound('teleport'); }
+    else if (ny >= GRID_SIZE) { ny = 0; playSound('teleport'); }
+
+    if(maze[ny] && maze[ny][nx] === 0) {
+        player.x = nx;
+        player.y = ny;
+        checkCollisions();
+    }
 }
 
 function checkCollisions() {
     cheeses = cheeses.filter(c => {
         if(c.x === player.x && c.y === player.y) {
-            score += 10; createParticles(c.x, c.y, '#f1c40f'); return false;
+            score += 10;
+            playSound('cheese');
+            createParticles(c.x, c.y, '#f1c40f');
+            return false;
         }
         return true;
     });
@@ -206,11 +312,13 @@ function checkCollisions() {
         powerUpActive = true; powerUpTimer = 6000;
         player.char = '🐶'; pill = null; flashOpacity = 0.6;
         pillSpawnTimer = 0;
+        playSound('pill');
         document.getElementById('status').innerText = "🐶 MODO CACHORRO!";
     }
 
     if(magnetItem && player.x === magnetItem.x && player.y === magnetItem.y) {
         magnetItem = null; createParticles(player.x, player.y, '#3498db');
+        playSound('powerup_eat');
         cheeses = cheeses.filter(c => {
             if(Math.sqrt(Math.pow(player.x-c.x,2)+Math.pow(player.y-c.y,2)) <= 3) {
                 score += 10; createParticles(c.x, c.y, '#f1c40f'); return false;
@@ -220,7 +328,10 @@ function checkCollisions() {
     }
 
     if(heartItem && player.x === heartItem.x && player.y === heartItem.y) {
-        heartItem = null; if(lives < 3) lives++; createParticles(player.x, player.y, '#e74c3c');
+        heartItem = null;
+        lives++; // Coração Infinito (sem limite de 3)
+        playSound('lifeup');
+        createParticles(player.x, player.y, '#e74c3c');
         updateUI();
     }
 
@@ -230,12 +341,12 @@ function checkCollisions() {
 
 function update() {
     if(paused) return;
-    
+  
     if(!pill && !powerUpActive) {
         pillSpawnTimer += 200;
         if(pillSpawnTimer >= 25000) { spawnPill(); pillSpawnTimer = 0; }
     }
-    
+  
     magnetSpawnTimer += 200;
     if(magnetSpawnTimer >= 15000 && !magnetItem) {
         let possible = cheeses[Math.floor(Math.random()*cheeses.length)];
@@ -278,9 +389,13 @@ function update() {
         }
 
         if(g.x === player.x && g.y === player.y && g.state !== 'hiding') {
-            if(powerUpActive) { g.x = g.homeX; g.y = g.homeY; score += 100; createParticles(g.x, g.y, '#fff'); }
-            else {
+            if(powerUpActive) {
+                g.x = g.homeX; g.y = g.homeY; score += 100;
+                playSound('powerup_eat');
+                createParticles(g.x, g.y, '#fff');
+            } else {
                 lives--; shakeTimer = 15; flashOpacity = 0.4;
+                playSound('hit');
                 updateUI();
                 if(lives <= 0) { alert("GAME OVER!"); resetGame(); }
                 else { player.x = 1; player.y = 1; }
@@ -299,3 +414,4 @@ setInterval(update, 100);
 </body>
 </html>
 
+ 
